@@ -1,0 +1,429 @@
+/* ================= BASE ================= */
+body {
+    background: #2c3e50;
+    color: white;
+    font-family: sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    margin: 0;
+    padding: 0;
+}
+/* ================= TABLERO ================= */
+#board {
+    display: grid;
+    grid-template-columns: repeat(8, 60px);
+    grid-template-rows: repeat(8, 60px);
+    border: 5px solid #34495e;
+}
+
+.square {
+    width: 60px;
+    height: 60px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 40px;
+    font-weight: bold;
+    cursor: pointer;
+    position: relative;
+    transition: background 0.2s ease;
+}
+
+/* Colores tablero */
+.white { background: #ecf0f1; }
+.black { background: #95a5a6; }
+
+/* ================= ESTADOS ================= */
+
+/* Casilla seleccionada */
+.selected {
+    outline: 3px solid #f1c40f;
+    outline-offset: -3px;
+}
+
+/* Highlight para casillas vacías */
+.highlight {
+    background: transparent !important;
+}
+
+.highlight::after {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border: 3px solid #ffffff;
+    border-radius: 6px;
+    animation: pulseBorder 1s infinite;
+}
+
+.highlight::before {
+    content: "";
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    background: rgba(255,255,255,0.8);
+    border-radius: 50%;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+}
+
+/* Capture para casillas con enemigos */
+.capture {
+    background: rgba(231, 76, 60, 0.4) !important;
+    box-shadow: inset 0 0 15px rgba(231, 76, 60, 0.6);
+}
+
+.capture::after {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border: 3px solid #e74c3c;
+    border-radius: 6px;
+    animation: pulseBorder 1s infinite;
+}
+
+.capture::before {
+    content: "";
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    background: rgba(231, 76, 60, 0.9);
+    border-radius: 50%;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+}
+
+/* Animación del borde */
+@keyframes pulseBorder {
+    0% { opacity: 1; }
+    50% { opacity: 0.4; }
+    100% { opacity: 1; }
+}
+
+/* ================= PIEZAS ================= */
+.square span {
+    display: inline-block;
+    transition: transform 0.2s ease;
+}
+
+/* Hover suave */
+.square:hover span {
+    transform: scale(1.1);
+}
+
+.white-piece {
+    color: #ffffff;
+    text-shadow: 0 0 2px #000;
+}
+
+.black-piece {
+    color: #000000;
+    text-shadow:
+        -1px -1px 0 #fff,
+         1px -1px 0 #fff,
+        -1px  1px 0 #fff,
+         1px  1px 0 #fff;
+}
+
+/* ================= POPUP ================= */
+#turn-popup {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.5);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 9999;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+#turn-popup.show {
+    opacity: 1;
+}
+
+.popup-box {
+    background: #ecf0f1;
+    color: #2c3e50;
+    padding: 30px 50px;
+    font-size: 28px;
+    border-radius: 12px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.6);
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    font-weight: bold;
+    transform: scale(0.8);
+    transition: transform 0.3s ease;
+}
+
+#turn-popup.show .popup-box {
+    transform: scale(1);
+}
+
+/* Ícono */
+.popup-box .icon {
+    font-size: 40px;
+}
+
+/* Blancas */
+.popup-box.white {
+    color: #2c3e50;
+}
+
+.popup-box.white .icon {
+    color: #ffffff;
+    text-shadow: 0 0 2px #000;
+}
+
+/* Negras */
+.popup-box.black {
+    color: #111;
+    font-weight: 900;
+}
+
+.popup-box.black .icon {
+    color: #000;
+    text-shadow:
+        -1px -1px 0 #fff,
+         1px -1px 0 #fff,
+        -1px  1px 0 #fff,
+         1px  1px 0 #fff;
+}
+
+.capture::after {
+    border: 3px solid #e74c3c; /* rojo */
+}
+
+.capture::before {
+    background: rgba(231, 76, 60, 0.9);
+}
+
+#turn-popup.check-warning .popup-box {
+    background: #e74c3c;
+    color: #fff;
+    box-shadow: 0 0 30px rgba(231, 76, 60, 0.8);
+    animation: checkPulse 0.5s infinite;
+}
+
+#turn-popup.check-warning .popup-box.in-check {
+    font-weight: 900;
+    font-size: 32px;
+}
+
+@keyframes checkPulse {
+    0%, 100% {
+        box-shadow: 0 0 30px rgba(231, 76, 60, 0.8);
+    }
+    50% {
+        box-shadow: 0 0 50px rgba(231, 76, 60, 1);
+    }
+}
+
+/* Camino del jaque - Resaltado rojo brillante */
+.check-path {
+    background: rgba(231, 76, 60, 0.6) !important;
+    box-shadow: inset 0 0 20px rgba(231, 76, 60, 0.8), 0 0 15px rgba(231, 76, 60, 0.7);
+    animation: checkPathGlow 0.8s infinite;
+}
+
+@keyframes checkPathGlow {
+    0%, 100% {
+        box-shadow: inset 0 0 20px rgba(231, 76, 60, 0.8), 0 0 15px rgba(231, 76, 60, 0.7);
+    }
+    50% {
+        box-shadow: inset 0 0 30px rgba(231, 76, 60, 1), 0 0 25px rgba(231, 76, 60, 0.9);
+    }
+}
+
+/* ================= CHECKMATE ================= */
+#turn-popup.checkmate-warning .popup-box.checkmate {
+    background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);
+    color: #fff;
+    box-shadow: 0 0 50px rgba(231, 76, 60, 1), inset 0 0 30px rgba(0,0,0,0.3);
+    animation: checkmatePulse 0.6s infinite;
+    padding: 40px 50px;
+    min-width: 400px;
+}
+
+.checkmate-content {
+    text-align: center;
+}
+
+.checkmate-content h1 {
+    font-size: 48px;
+    margin: 0 0 20px 0;
+    text-shadow: 2px 2px 4px rgba(0,0,0,0.4);
+    animation: checkmateBounce 0.8s infinite;
+}
+
+.checkmate-content p {
+    font-size: 28px;
+    margin: 0 0 30px 0;
+    font-weight: bold;
+}
+
+.restart-btn {
+    background: #fff;
+    color: #e74c3c;
+    border: none;
+    padding: 15px 40px;
+    font-size: 18px;
+    font-weight: bold;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+}
+
+.restart-btn:hover {
+    background: #ecf0f1;
+    transform: scale(1.05);
+    box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+}
+
+.restart-btn:active {
+    transform: scale(0.98);
+}
+
+@keyframes checkmatePulse {
+    0%, 100% {
+        box-shadow: 0 0 50px rgba(231, 76, 60, 1), inset 0 0 30px rgba(0,0,0,0.3);
+    }
+    50% {
+        box-shadow: 0 0 70px rgba(231, 76, 60, 0.8), inset 0 0 40px rgba(0,0,0,0.4);
+    }
+}
+
+@keyframes checkmateBounce {
+    0%, 100% {
+        transform: scale(1);
+    }
+    50% {
+        transform: scale(1.1);
+    }
+}
+
+/* ================= FOOTER ================= */
+footer {
+    margin-top: auto;
+    text-align: center;
+    color: #95a5a6;
+    font-size: 14px;
+    width: 100%;
+    padding: 20px 0;
+    border-top: 1px solid #34495e;
+}
+
+footer p {
+    margin: 0;
+}
+
+/* ================= START POPUP ================= */
+.start-popup {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.8);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+    z-index: 1000;
+}
+
+.start-popup.show {
+    opacity: 1;
+}
+
+.start-popup .start-box {
+    background: linear-gradient(135deg, #34495e 0%, #2c3e50 100%);
+    padding: 60px;
+    border-radius: 15px;
+    border: 3px solid #f1c40f;
+    text-align: center;
+    box-shadow: 0 0 40px rgba(241, 196, 15, 0.3);
+    animation: startBounce 0.6s ease;
+}
+
+.start-popup h1 {
+    font-size: 48px;
+    margin: 0 0 10px 0;
+    color: #f1c40f;
+    text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+.start-popup p {
+    font-size: 24px;
+    margin: 0 0 40px 0;
+    color: #ecf0f1;
+}
+
+.color-buttons {
+    display: flex;
+    gap: 30px;
+    justify-content: center;
+}
+
+.color-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 30px 40px;
+    font-size: 20px;
+    font-weight: bold;
+    border: 3px solid;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.color-btn .icon {
+    font-size: 50px;
+}
+
+.white-btn {
+    background: #ecf0f1;
+    color: #2c3e50;
+    border-color: #ecf0f1;
+}
+
+.white-btn:hover {
+    background: #fff;
+    transform: scale(1.1);
+    box-shadow: 0 0 20px rgba(236, 240, 241, 0.5);
+}
+
+.black-btn {
+    background: #34495e;
+    color: #ecf0f1;
+    border-color: #95a5a6;
+}
+
+.black-btn:hover {
+    background: #2c3e50;
+    transform: scale(1.1);
+    box-shadow: 0 0 20px rgba(149, 165, 166, 0.5);
+}
+
+.color-btn:active {
+    transform: scale(0.98);
+}
+
+@keyframes startBounce {
+    0% {
+        transform: scale(0.5);
+        opacity: 0;
+    }
+    50% {
+        transform: scale(1.05);
+    }
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
