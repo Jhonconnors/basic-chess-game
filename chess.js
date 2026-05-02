@@ -24,6 +24,126 @@ class SoundManager {
 
 const soundManager = new SoundManager();
 
+// ================= AI - STOCKFISH =================
+class ChessAI {
+    constructor() {
+        this.apiUrl = 'https://stockfish.online/api/s/v2.php';
+    }
+
+    async getBestMove(board, turn = 'black', depth = 15) {
+        try {
+            let fen = this.boardToFEN(board, turn);
+
+            const url = `${this.apiUrl}?fen=${encodeURIComponent(fen)}&depth=${depth}`;
+
+            console.log('URL:', url);
+
+            const response = await fetch(url);
+            const data = await response.json();
+
+            console.log('Respuesta API:', data);
+
+            if (data.success && data.bestmove) {
+                return this.parseMove(data.bestmove);
+            } else {
+                console.log('Error API:', data.error);
+                return this.getRandomMove(board, turn);
+            }
+        } catch (error) {
+            console.error('Error obteniendo movimiento IA:', error);
+            return this.getRandomMove(board, turn);
+        }
+    }
+
+    boardToFEN(board, turn = 'black') {
+        let fen = '';
+        let emptyCount = 0;
+
+        for (let row = 0; row < 8; row++) {
+            for (let col = 0; col < 8; col++) {
+                let piece = board[row][col];
+
+                if (!piece) {
+                    emptyCount++;
+                } else {
+                    if (emptyCount > 0) {
+                        fen += emptyCount;
+                        emptyCount = 0;
+                    }
+                    fen += this.pieceToFEN(piece);
+                }
+            }
+
+            if (emptyCount > 0) {
+                fen += emptyCount;
+                emptyCount = 0;
+            }
+
+            if (row < 7) fen += '/';
+        }
+
+        // Usar el turno correcto: 'b' para negras, 'w' para blancas
+        let turnChar = turn === 'black' ? 'b' : 'w';
+        return fen + ` ${turnChar} - - 0 1`;
+    }
+
+    pieceToFEN(piece) {
+        const map = {
+            'Pawn': 'p',
+            'Rook': 'r',
+            'Knight': 'n',
+            'Bishop': 'b',
+            'Queen': 'q',
+            'King': 'k'
+        };
+
+        let symbol = map[piece.constructor.name];
+        return piece.color === 'white' ? symbol.toUpperCase() : symbol;
+    }
+
+    parseMove(moveStr) {
+        // moveStr format: "bestmove d7d5 ponder e2e4"
+        // Extraer solo el movimiento "d7d5"
+        const move = moveStr.split(' ')[1];
+
+        if (!move || move.length !== 4) {
+            console.error('Formato de movimiento inválido:', moveStr);
+            return null;
+        }
+
+        const fromCol = move.charCodeAt(0) - 97;  // a-h = 0-7
+        const fromRow = 8 - parseInt(move[1]);     // 8-1 = 0-7
+        const toCol = move.charCodeAt(2) - 97;     // a-h = 0-7
+        const toRow = 8 - parseInt(move[3]);       // 8-1 = 0-7
+
+        console.log(`Movimiento parseado: ${move} -> desde (${fromRow},${fromCol}) a (${toRow},${toCol})`);
+
+        return {
+            from: { x: fromRow, y: fromCol },
+            to: { x: toRow, y: toCol }
+        };
+    }
+
+    getRandomMove(board, turn = 'black') {
+        let possibleMoves = [];
+
+        for (let i = 0; i < 8; i++) {
+            for (let j = 0; j < 8; j++) {
+                let piece = board[i][j];
+                if (piece && piece.color === turn) {
+                    let moves = piece.getMoves(i, j, board);
+                    moves.forEach(m => {
+                        possibleMoves.push({ from: { x: i, y: j }, to: m });
+                    });
+                }
+            }
+        }
+
+        return possibleMoves.length > 0 ? possibleMoves[Math.floor(Math.random() * possibleMoves.length)] : null;
+    }
+}
+
+const chessAI = new ChessAI();
 
 
 // ================= PIEZAS =================
@@ -173,6 +293,7 @@ class ChessGame {
         this.selected = null;
         this.playerColor = null;
         this.gameStarted = false;
+        this.aiThinking = false;
 
         showStartPopup((color) => {
             this.playerColor = color;
@@ -181,6 +302,11 @@ class ChessGame {
             this.init();
             this.render();
             showTurnPopup(this.turn);
+
+            // Si el jugador eligió negras, la IA (blancas) comienza
+            if (this.playerColor === 'black') {
+                setTimeout(() => this.makeAIMove(), 1000);
+            }
         });
     }
 
@@ -276,9 +402,63 @@ class ChessGame {
         return this.isCheck(color, this.board);
     }
 
+    // ---------- MOVIMIENTO IA ----------
+    async makeAIMove() {
+        let isAITurn = (this.turn === 'white' && this.playerColor === 'black') ||
+            (this.turn === 'black' && this.playerColor === 'white');
+
+        if (this.aiThinking || !isAITurn) return;
+
+        this.aiThinking = true;
+        console.log('IA pensando... (turno: ' + this.turn + ')');
+
+        try {
+            let move = await chessAI.getBestMove(this.board, this.turn);
+            console.log('Movimiento IA:', move);
+
+            if (move) {
+                let piece = this.board[move.from.x][move.from.y];
+
+                if (piece && piece.color === this.turn) {
+                    let legalMoves = this.getLegalMoves(move.from.x, move.from.y);
+                    let isLegal = legalMoves.some(m => m.x === move.to.x && m.y === move.to.y);
+
+                    if (isLegal) {
+                        this.board[move.to.x][move.to.y] = this.board[move.from.x][move.from.y];
+                        this.board[move.from.x][move.from.y] = null;
+
+                        this.turn = this.turn === 'white' ? 'black' : 'white';
+                        soundManager.play('move');
+
+                        if (this.isCheckmate(this.turn)) {
+                            soundManager.play('checkmate');
+                            showCheckmatePop(this.turn);
+                        } else if (this.isCheck(this.turn, this.board)) {
+                            soundManager.play('check');
+                            showTurnPopup(this.turn, true);
+                        } else {
+                            showTurnPopup(this.turn, false);
+                        }
+
+                        this.render();
+                    } else {
+                        console.log('Movimiento no es legal:', move);
+                    }
+                }
+            }
+        } catch (error) {
+            console.error('Error en movimiento IA:', error);
+        }
+
+        this.aiThinking = false;
+    }
+
     // ---------- CLICK ----------
     click(x, y) {
-        if (!this.gameStarted) return;
+        if (!this.gameStarted || this.aiThinking) return;
+
+        // Solo permitir clic si es turno del jugador
+        if (this.turn !== this.playerColor) return;
 
         let piece = this.board[x][y];
 
@@ -291,10 +471,8 @@ class ChessGame {
 
                 this.turn = this.turn === 'white' ? 'black' : 'white';
 
-                // Reproducir sonido de movimiento
                 soundManager.play('move');
 
-                // Verificar jaque mate primero
                 if (this.isCheckmate(this.turn)) {
                     soundManager.play('checkmate');
                     showCheckmatePop(this.turn);
@@ -304,11 +482,18 @@ class ChessGame {
                 } else {
                     showTurnPopup(this.turn, false);
                 }
+
+                this.render();
+
+                // Turno de la IA (cualquier turno que no sea del jugador)
+                if (this.turn !== this.playerColor) {
+                    setTimeout(() => this.makeAIMove(), 1500);
+                }
             }
 
             this.selected = null;
 
-        } else if (piece && piece.color === this.turn) {
+        } else if (piece && piece.color === this.turn && piece.color === this.playerColor) {
             this.selected = { x, y };
         }
 
@@ -416,7 +601,7 @@ class ChessGame {
                 }
 
                 // ================= MOVIMIENTOS =================
-                if (this.selected) {
+                if (this.selected && this.board[this.selected.x][this.selected.y]) {
                     let moves = this.getLegalMoves(this.selected.x, this.selected.y);
 
                     let move = moves.find(m => m.x === i && m.y === j);
@@ -443,7 +628,6 @@ class ChessGame {
         }
 
     }
-
 }
 
 // ================= START =================
