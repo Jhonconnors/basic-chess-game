@@ -427,3 +427,116 @@ footer p {
         opacity: 1;
     }
 }
+
+/* ================= PROMOTION POPUP ================= */
+.promotion-btn {
+    width: 100px;
+    height: 100px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    font-size: 14px;
+}
+
+.promotion-btn .icon {
+    font-size: 40px;
+    margin-bottom: 5px;
+}
+
+#promotion-popup .color-buttons {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 20px;
+    max-width: 250px;
+}
+
+/* ================= GAME MODE BUTTONS ================= */
+.game-mode-buttons {
+    display: flex;
+    gap: 30px;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+.mode-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 30px 40px;
+    font-size: 18px;
+    font-weight: bold;
+    border: 3px solid;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    min-width: 150px;
+}
+
+.mode-btn .icon {
+    font-size: 45px;
+}
+
+.ia-btn {
+    background: #3498db;
+    color: #fff;
+    border-color: #2980b9;
+}
+
+.ia-btn:hover {
+    background: #2980b9;
+    transform: scale(1.1);
+    box-shadow: 0 0 20px rgba(52, 152, 219, 0.5);
+}
+
+.local-btn {
+    background: #27ae60;
+    color: #fff;
+    border-color: #229954;
+}
+
+.local-btn:hover {
+    background: #229954;
+    transform: scale(1.1);
+    box-shadow: 0 0 20px rgba(39, 174, 96, 0.5);
+}
+
+.mode-btn:active {
+    transform: scale(0.98);
+}
+
+/* ================= AI SPINNER ================= */
+.ai-spinner {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 500;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+.ai-spinner.hidden {
+    display: none;
+}
+
+.spinner {
+    width: 60px;
+    height: 60px;
+    border: 6px solid rgba(12, 141, 227, 0.818);
+    border-top: 6px solid #9fd4f8;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    box-shadow: 0 0 20px rgba(52, 152, 219, 0.4);
+}
+
+@keyframes spin {
+    0% {
+        transform: rotate(0deg);
+    }
+    100% {
+        transform: rotate(360deg);
+    }
+}

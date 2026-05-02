@@ -292,19 +292,22 @@ class ChessGame {
         this.turn = 'white';
         this.selected = null;
         this.playerColor = null;
+        this.gameMode = null; // 'ia' o 'local'
         this.gameStarted = false;
         this.aiThinking = false;
+        this.promotionPending = null;
 
-        showStartPopup((color) => {
-            this.playerColor = color;
+        showStartPopup((options) => {
+            this.gameMode = options.mode;
+            this.playerColor = options.playerColor;
             this.gameStarted = true;
             soundManager.play('start');
             this.init();
             this.render();
             showTurnPopup(this.turn);
 
-            // Si el jugador eligió negras, la IA (blancas) comienza
-            if (this.playerColor === 'black') {
+            // Si modo IA y jugador eligió negras, la IA (blancas) comienza
+            if (this.gameMode === 'ia' && this.playerColor === 'black') {
                 setTimeout(() => this.makeAIMove(), 1000);
             }
         });
@@ -402,14 +405,47 @@ class ChessGame {
         return this.isCheck(color, this.board);
     }
 
+    // ---------- CORONACIÓN DE PEÓN ----------
+    checkPromotion(x, y) {
+        let piece = this.board[x][y];
+
+        if (piece instanceof Pawn) {
+            // Blancas coronan en fila 0, negras en fila 7
+            if ((piece.color === 'white' && x === 0) || (piece.color === 'black' && x === 7)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    promotePawn(x, y, newPieceClass) {
+        let pawn = this.board[x][y];
+        const symbolMap = {
+            'Queen': pawn.color === 'white' ? '♕' : '♛',
+            'Rook': pawn.color === 'white' ? '♖' : '♜',
+            'Bishop': pawn.color === 'white' ? '♗' : '♝',
+            'Knight': pawn.color === 'white' ? '♘' : '♞'
+        };
+
+        this.board[x][y] = new newPieceClass(pawn.color, symbolMap[newPieceClass.name]);
+    }
+
     // ---------- MOVIMIENTO IA ----------
     async makeAIMove() {
+        // Solo en modo IA
+        if (this.gameMode !== 'ia') return;
+
         let isAITurn = (this.turn === 'white' && this.playerColor === 'black') ||
             (this.turn === 'black' && this.playerColor === 'white');
 
         if (this.aiThinking || !isAITurn) return;
 
         this.aiThinking = true;
+
+        // ← AQUÍ: Mostrar spinner
+        const spinner = document.getElementById('ai-spinner');
+        spinner.classList.remove('hidden');
+
         console.log('IA pensando... (turno: ' + this.turn + ')');
 
         try {
@@ -427,27 +463,45 @@ class ChessGame {
                         this.board[move.to.x][move.to.y] = this.board[move.from.x][move.from.y];
                         this.board[move.from.x][move.from.y] = null;
 
+                        // Coronación automática para la IA
+                        if (this.checkPromotion(move.to.x, move.to.y)) {
+                            const promotionOptions = [Queen, Rook, Bishop, Knight];
+                            const randomPiece = promotionOptions[Math.floor(Math.random() * promotionOptions.length)];
+                            this.promotePawn(move.to.x, move.to.y, randomPiece);
+                            console.log('IA promovió peón a:', randomPiece.name);
+                        }
+
                         this.turn = this.turn === 'white' ? 'black' : 'white';
                         soundManager.play('move');
 
                         if (this.isCheckmate(this.turn)) {
                             soundManager.play('checkmate');
+                            // ← AQUÍ: Ocultar spinner antes de mostrar checkmate
+                            spinner.classList.add('hidden');
                             showCheckmatePop(this.turn);
                         } else if (this.isCheck(this.turn, this.board)) {
                             soundManager.play('check');
+                            // ← AQUÍ: Ocultar spinner antes de mostrar check
+                            spinner.classList.add('hidden');
                             showTurnPopup(this.turn, true);
                         } else {
+                            // ← AQUÍ: Ocultar spinner antes de mostrar turno normal
+                            spinner.classList.add('hidden');
                             showTurnPopup(this.turn, false);
                         }
 
                         this.render();
                     } else {
                         console.log('Movimiento no es legal:', move);
+                        // ← AQUÍ: Ocultar spinner si hay error
+                        spinner.classList.add('hidden');
                     }
                 }
             }
         } catch (error) {
             console.error('Error en movimiento IA:', error);
+            // ← AQUÍ: Ocultar spinner si hay excepción
+            spinner.classList.add('hidden');
         }
 
         this.aiThinking = false;
@@ -457,8 +511,9 @@ class ChessGame {
     click(x, y) {
         if (!this.gameStarted || this.aiThinking) return;
 
-        // Solo permitir clic si es turno del jugador
-        if (this.turn !== this.playerColor) return;
+        // En modo local, permitir siempre
+        // En modo IA, solo permitir si es turno del jugador
+        if (this.gameMode === 'ia' && this.turn !== this.playerColor) return;
 
         let piece = this.board[x][y];
 
@@ -473,31 +528,48 @@ class ChessGame {
 
                 soundManager.play('move');
 
-                if (this.isCheckmate(this.turn)) {
-                    soundManager.play('checkmate');
-                    showCheckmatePop(this.turn);
-                } else if (this.isCheck(this.turn, this.board)) {
-                    soundManager.play('check');
-                    showTurnPopup(this.turn, true);
-                } else {
-                    showTurnPopup(this.turn, false);
+                // Verificar coronación antes de verificar jaque/mate
+                if (this.checkPromotion(x, y)) {
+                    this.promotionPending = { x, y };
+                    showPromotionPopup((pieceClass) => {
+                        this.promotePawn(x, y, pieceClass);
+                        this.promotionPending = null;
+                        this.selected = null; // ← AQUÍ: Resetear selected
+                        this.completeMove();
+                    });
+                    this.render();
+                    return;
                 }
 
-                this.render();
-
-                // Turno de la IA (cualquier turno que no sea del jugador)
-                if (this.turn !== this.playerColor) {
-                    setTimeout(() => this.makeAIMove(), 1500);
-                }
+                this.completeMove();
             }
 
             this.selected = null;
 
-        } else if (piece && piece.color === this.turn && piece.color === this.playerColor) {
+        } else if (piece && piece.color === this.turn) {
             this.selected = { x, y };
         }
 
         this.render();
+    }
+    // ---------- COMPLETAR MOVIMIENTO ----------
+    completeMove() {
+        if (this.isCheckmate(this.turn)) {
+            soundManager.play('checkmate');
+            showCheckmatePop(this.turn);
+        } else if (this.isCheck(this.turn, this.board)) {
+            soundManager.play('check');
+            showTurnPopup(this.turn, true);
+        } else {
+            showTurnPopup(this.turn, false);
+        }
+
+        this.render();
+
+        // Turno de la IA (solo en modo IA)
+        if (this.gameMode === 'ia' && this.turn !== this.playerColor) {
+            setTimeout(() => this.makeAIMove(), 1500);
+        }
     }
 
     // ---------- ENCONTRAR ATACANTES AL REY ----------
@@ -641,6 +713,42 @@ function showStartPopup(callback) {
     overlay.innerHTML = `
         <div class="popup-box start-box">
             <h1>AJEDREZ POO</h1>
+            <p>Elige modo de juego</p>
+            <div class="game-mode-buttons">
+                <button id="ia-btn" class="mode-btn ia-btn">
+                    <span class="icon">🤖</span>
+                    JUGAR vs IA
+                </button>
+                <button id="local-btn" class="mode-btn local-btn">
+                    <span class="icon">👥</span>
+                    DOS JUGADORES
+                </button>
+            </div>
+        </div>
+    `;
+
+    document.body.appendChild(overlay);
+    setTimeout(() => overlay.classList.add('show'), 10);
+
+    document.getElementById('ia-btn').addEventListener('click', () => {
+        overlay.remove();
+        showColorSelection(callback, 'ia');
+    });
+
+    document.getElementById('local-btn').addEventListener('click', () => {
+        overlay.remove();
+        callback({ mode: 'local', playerColor: 'white' });
+    });
+}
+
+function showColorSelection(callback, mode) {
+    const overlay = document.createElement('div');
+    overlay.id = 'color-popup';
+    overlay.className = 'start-popup';
+
+    overlay.innerHTML = `
+        <div class="popup-box start-box">
+            <h1>AJEDREZ POO</h1>
             <p>Elige tu color</p>
             <div class="color-buttons">
                 <button id="white-btn" class="color-btn white-btn">
@@ -656,17 +764,16 @@ function showStartPopup(callback) {
     `;
 
     document.body.appendChild(overlay);
-
     setTimeout(() => overlay.classList.add('show'), 10);
 
     document.getElementById('white-btn').addEventListener('click', () => {
         overlay.remove();
-        callback('white');
+        callback({ mode: 'ia', playerColor: 'white' });
     });
 
     document.getElementById('black-btn').addEventListener('click', () => {
         overlay.remove();
-        callback('black');
+        callback({ mode: 'ia', playerColor: 'black' });
     });
 }
 
@@ -726,3 +833,59 @@ function showCheckmatePop(losingColor) {
         location.reload();
     });
 }
+
+function showPromotionPopup(callback) {
+    const overlay = document.createElement('div');
+    overlay.id = 'promotion-popup';
+    overlay.className = 'start-popup';
+
+    overlay.innerHTML = `
+        <div class="popup-box start-box">
+            <h1>CORONACIÓN DE PEÓN</h1>
+            <p>Elige la pieza para promocionar</p>
+            <div class="color-buttons">
+                <button id="queen-btn" class="color-btn promotion-btn">
+                    <span class="icon">♕</span>
+                    REINA
+                </button>
+                <button id="rook-btn" class="color-btn promotion-btn">
+                    <span class="icon">♖</span>
+                    TORRE
+                </button>
+                <button id="bishop-btn" class="color-btn promotion-btn">
+                    <span class="icon">♗</span>
+                    ALFIL
+                </button>
+                <button id="knight-btn" class="color-btn promotion-btn">
+                    <span class="icon">♘</span>
+                    CABALLO
+                </button>
+            </div>
+        </div>
+    `;
+
+    document.body.appendChild(overlay);
+
+    setTimeout(() => overlay.classList.add('show'), 10);
+
+    document.getElementById('queen-btn').addEventListener('click', () => {
+        overlay.remove();
+        callback(Queen);
+    });
+
+    document.getElementById('rook-btn').addEventListener('click', () => {
+        overlay.remove();
+        callback(Rook);
+    });
+
+    document.getElementById('bishop-btn').addEventListener('click', () => {
+        overlay.remove();
+        callback(Bishop);
+    });
+
+    document.getElementById('knight-btn').addEventListener('click', () => {
+        overlay.remove();
+        callback(Knight);
+    });
+}
+
